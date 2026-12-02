@@ -75,7 +75,7 @@ static void cmd_help(void) {
     vga_print("  ps          - Tampilkan tabel status Thread Control Block (TCB)\n");
     vga_print("  thread      - Jalankan demo Tahap 2: kernel thread & perubahan status\n");
     vga_print("  sched       - Jalankan demo Tahap 3: penjadwal Round Robin preemptive\n");
-    vga_print("  sync        - Jalankan demo Tahap 4: race condition vs mutex/semaphore\n");
+    vga_print("  sync        - Jalankan demo Tahap 4: race condition vs mutex\n");
     vga_print("  deadlock    - Jalankan demo Tahap 5: deteksi & pencegahan deadlock\n");
     vga_print("  meminfo     - Tampilkan memori heap terpakai & tersedia (Tahap 6)\n");
     vga_print("  memtest     - Jalankan demo Tahap 6: kmalloc/kfree, coalescing, OOM\n");
@@ -111,7 +111,7 @@ static void cmd_about(void) {
     vga_print("  Input Driver : PS/2 Keyboard Polling (Port 0x60/0x64)\n");
     vga_print("  Thread Mgmt  : TCB Table + ASM Context Switch (New/Ready/Running/Waiting/Terminated)\n");
     vga_print("  Scheduler    : Preemptive Round Robin, PIT IRQ0 1000 Hz, quantum 50 ms\n");
-    vga_print("  Sinkronisasi : Mutex & Semaphore blocking (antrean FIFO, status WAITING)\n");
+    vga_print("  Sinkronisasi : Mutex blocking (antrean FIFO, status WAITING)\n");
     vga_print("  Deadlock     : Deteksi siklus (wait-for graph) + pencegahan lock ordering\n");
     vga_print("  Memori       : Heap 256 KB first-fit (split & coalesce), aman saat OOM\n");
     vga_print("  Berkas       : VFS RAMDisk 32 berkas, CRUD, note (600), shred & auto-wipe RAM\n");

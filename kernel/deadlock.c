@@ -89,7 +89,7 @@ static mutex_t *mutex_waited_by(int tid) {
             return tracked[i];
         }
     }
-    return NULL;                    /* menunggu semaphore/objek lain: bukan bagian graf ini */
+    return NULL;                    /* menunggu objek lain (bukan mutex): bukan bagian graf ini */
 }
 
 int deadlock_detect(int *cycle, int max) {

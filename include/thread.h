@@ -25,7 +25,7 @@ typedef struct {
     thread_state_t  state;      /* Status thread saat ini */
     void          (*entry)(void); /* Fungsi tugas yang dijalankan thread */
     uint32_t        step_count; /* Counter progres kerja thread */
-    void           *wait_obj;   /* Objek sinkronisasi (mutex/semaphore) yang ditunggu; NULL = tidak ada */
+    void           *wait_obj;   /* Objek sinkronisasi (mutex/counter selesai) yang ditunggu; NULL = tidak ada */
     volatile uint32_t cpu_ticks; /* Jumlah tick timer saat thread ini berstatus RUNNING (Tahap 3) */
 } tcb_t;
 

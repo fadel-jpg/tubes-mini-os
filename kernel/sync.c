@@ -1,11 +1,11 @@
 /* =============================================================================
- * kernel/sync.c - Sinkronisasi: Mutex & Semaphore (Tahap 4)
+ * kernel/sync.c - Sinkronisasi: Mutex (Tahap 4)
  *
  * Ditujukan untuk kernel single-CPU yang preemptive. Atomisitas operasi lock/unlock dijamin
  * dengan mematikan interrupt (irq_save/irq_restore) selama manipulasi struktur data, sehingga
  * timer tidak dapat mem-preempt di tengah operasi. Thread yang gagal mengambil lock tidak
- * spin: ia masuk antrean FIFO, berstatus WAITING, dan melepas CPU (sched_block). Saat unlock/
- * post, thread terdepan di antrean dibangunkan (READY) lalu MENCOBA ULANG (semantik Mesa).
+ * spin: ia masuk antrean FIFO, berstatus WAITING, dan melepas CPU (sched_block). Saat unlock,
+ * thread terdepan di antrean dibangunkan (READY) lalu MENCOBA ULANG (semantik Mesa).
  * Dengan begitu lock tidak diserahkan paksa sehingga terhindar dari lock convoy, yaitu dua
  * thread yang saling bergantian CPU pada setiap iterasi.
  * ============================================================================= */
@@ -65,37 +65,11 @@ void mutex_unlock(mutex_t *m) {
     irq_restore(f);
 }
 
-/* ---------- semaphore ---------- */
-void sem_init(semaphore_t *s, int initial, const char *name) {
-    s->count = initial;
-    s->name = name;
-    wq_init(&s->waiters);
-}
-
-void sem_wait(semaphore_t *s) {
-    uint32_t f = irq_save();
-    while (s->count <= 0) {                  /* dicek ulang setelah dibangunkan */
-        wq_push(&s->waiters, thread_current());
-        sched_block(s, "semaphore kosong");
-    }
-    s->count--;
-    irq_restore(f);
-}
-
-void sem_post(semaphore_t *s) {
-    uint32_t f = irq_save();
-    s->count++;
-    if (s->waiters.count > 0) {
-        sched_wake(wq_pop(&s->waiters), "semaphore di-post");
-    }
-    irq_restore(f);
-}
-
 /* =============================================================================
  * Demo Tahap 4: dua thread menaikkan satu shared counter sebanyak RACE_ITER kali.
  * Penambahan sengaja ditulis sebagai load -> add -> store (3 langkah terpisah) agar
  * timer dapat mem-preempt di antaranya, sama seperti yang terjadi pada counter++ non-atomik
- * di kernel nyata. Quantum 1 tick (10 ms) dipakai supaya banyak preemption terjadi.
+ * di kernel nyata. Quantum 1 tick (1 ms) dipakai supaya banyak preemption terjadi.
  * ============================================================================= */
 
 #define RACE_ITER    2000000u
@@ -111,8 +85,7 @@ static void __attribute__((noinline)) critical_work(void) {
     for (volatile int d = 0; d < 4; d++) { }
 }
 static mutex_t           counter_mutex;
-static semaphore_t       counter_sem;      /* binary semaphore (nilai awal 1) */
-static semaphore_t       done_sem;         /* sinyal selesai dari worker ke shell */
+static volatile int      workers_remaining; /* jumlah worker yang belum selesai (ditunggu shell) */
 
 static void worker_unsafe(void) {
     tcb_t *me = thread_get(thread_current());
@@ -123,7 +96,7 @@ static void worker_unsafe(void) {
         shared_counter = tmp;              /* 3. store */
     }
     me->step_count = RACE_ITER;
-    sem_post(&done_sem);
+    sched_signal_done(&workers_remaining);
 }
 
 static void worker_mutex(void) {
@@ -137,21 +110,7 @@ static void worker_mutex(void) {
         mutex_unlock(&counter_mutex);
     }
     me->step_count = RACE_ITER;
-    sem_post(&done_sem);
-}
-
-static void worker_sem(void) {
-    tcb_t *me = thread_get(thread_current());
-    for (uint32_t i = 0; i < RACE_ITER; i++) {
-        sem_wait(&counter_sem);
-        uint32_t tmp = shared_counter;
-        critical_work();
-        tmp = tmp + 1;
-        shared_counter = tmp;
-        sem_post(&counter_sem);
-    }
-    me->step_count = RACE_ITER;
-    sem_post(&done_sem);
+    sched_signal_done(&workers_remaining);
 }
 
 static uint32_t run_test(const char *title, void (*worker)(void)) {
@@ -160,8 +119,7 @@ static uint32_t run_test(const char *title, void (*worker)(void)) {
 
     shared_counter = 0;
     mutex_init(&counter_mutex, "counter_mutex");
-    sem_init(&counter_sem, 1, "counter_sem");
-    sem_init(&done_sem, 0, "done_sem");
+    workers_remaining = RACE_THREADS;
     sched_stats_reset();
 
     for (int i = 0; i < RACE_THREADS; i++) {
@@ -170,9 +128,7 @@ static uint32_t run_test(const char *title, void (*worker)(void)) {
     thread_ready_all();
 
     sched_start(1, 0);
-    for (int i = 0; i < RACE_THREADS; i++) {
-        sem_wait(&done_sem);
-    }
+    sched_wait_done(&workers_remaining);     /* shell WAITING sampai kedua worker selesai */
     sched_stop();
 
     uint32_t expected = RACE_ITER * RACE_THREADS;
@@ -197,18 +153,17 @@ static uint32_t run_test(const char *title, void (*worker)(void)) {
 }
 
 void sync_run_demo(void) {
-    vga_print_colored("=== [DEMO TAHAP 4] Sinkronisasi: Race Condition vs Mutex/Semaphore ===\n", VGA_COLOR_YELLOW, VGA_COLOR_BLACK);
+    vga_print_colored("=== [DEMO TAHAP 4] Sinkronisasi: Race Condition vs Mutex ===\n", VGA_COLOR_YELLOW, VGA_COLOR_BLACK);
     vga_print("2 thread x 2.000.000 increment pada 1 shared counter, quantum 1 ms.\n\n");
 
     thread_set_verbose(0);
     uint32_t r1 = run_test("[Tes 1] TANPA sinkronisasi", worker_unsafe);
     uint32_t r2 = run_test("[Tes 2] DENGAN mutex (blocking, antrean FIFO)", worker_mutex);
-    uint32_t r3 = run_test("[Tes 3] DENGAN binary semaphore", worker_sem);
     thread_set_verbose(1);
 
     uint32_t expected = RACE_ITER * RACE_THREADS;
-    if (r1 != expected && r2 == expected && r3 == expected) {
-        vga_print_colored("KESIMPULAN: race terbukti tanpa lock; mutex & semaphore menjaga konsistensi.\n", VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
+    if (r1 != expected && r2 == expected) {
+        vga_print_colored("KESIMPULAN: race terbukti tanpa lock; mutex menjaga konsistensi.\n", VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
     } else if (r1 == expected) {
         vga_print_colored("CATATAN: race tidak muncul pada run ini (jalankan 'sync' lagi).\n", VGA_COLOR_YELLOW, VGA_COLOR_BLACK);
     } else {

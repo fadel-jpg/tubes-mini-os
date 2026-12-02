@@ -12,7 +12,6 @@
 
 #include "sched.h"
 #include "thread.h"
-#include "sync.h"
 #include "vga.h"
 #include "irq.h"
 #include "idt.h"
@@ -158,6 +157,30 @@ void sched_wake(int tid, const char *reason) {
     thread_set_state(tid, THREAD_READY, NULL, 0);  /* WAITING -> READY */
 }
 
+/* Shell menunggu worker demo tanpa spin dan tanpa semaphore: ia diblokir (WAITING) pada
+ * alamat counter, lalu dibangunkan oleh worker terakhir. Cek counter dan sched_block berada
+ * dalam satu critical section (IF=0) sehingga tidak ada "lost wakeup". */
+void sched_wait_done(volatile int *remaining) {
+    uint32_t f = irq_save();
+    while (*remaining > 0) {
+        sched_block((void *)remaining, "menunggu worker selesai");
+    }
+    irq_restore(f);
+}
+
+void sched_signal_done(volatile int *remaining) {
+    uint32_t f = irq_save();
+    if (--(*remaining) == 0) {
+        for (int i = 0; i < MAX_THREADS; i++) {
+            tcb_t *t = thread_get(i);
+            if (t->state == THREAD_WAITING && t->wait_obj == (void *)remaining) {
+                sched_wake(i, "worker terakhir selesai");
+            }
+        }
+    }
+    irq_restore(f);
+}
+
 /* =============================================================================
  * Demo Tahap 3: 3 worker CPU-bound yang TIDAK pernah memanggil yield().
  * Sesuai evaluasi asistensi: kebutuhan waktu (burst time) dibuat berbeda:
@@ -172,7 +195,6 @@ void sched_wake(int tid, const char *reason) {
 #define MARK_TICKS   10     /* 1 huruf dicetak tiap 10 tick (10 ms) CPU milik worker */
 
 static const int demo_targets[DEMO_WORKERS] = { 5, 10, 15 };
-static semaphore_t demo_done;
 static volatile int workers_remaining = 0;
 
 static void sched_worker(void) {
@@ -199,10 +221,10 @@ static void sched_worker(void) {
     vga_print(" [selesai ");
     vga_print_int((uint32_t)(target_marks * MARK_TICKS));
     vga_print("ms]");
-    if (--workers_remaining == 0) {
-        vga_putchar('\n');
-        sem_post(&demo_done);
+    if (workers_remaining == 1) {
+        vga_putchar('\n');              /* worker terakhir: baris baru sebelum hasil */
     }
+    sched_signal_done(&workers_remaining);   /* masih IF=0: cek + kurangi + bangunkan shell atomik */
     irq_restore(f);
 }
 
@@ -211,7 +233,6 @@ void sched_run_demo(void) {
     vga_print("PIT 1000 Hz, quantum 50 ms | Burst: A=50ms, B=100ms, C=150ms (1 huruf=10ms).");
     thread_set_verbose(0);
 
-    sem_init(&demo_done, 0, "demo_done");
     workers_remaining = DEMO_WORKERS;
     sched_stats_reset();
 
@@ -223,7 +244,7 @@ void sched_run_demo(void) {
 
     uint32_t t0 = ticks;
     sched_start(DEFAULT_QUANTUM, 1);
-    sem_wait(&demo_done);                   /* shell WAITING sampai worker terakhir selesai */
+    sched_wait_done(&workers_remaining);    /* shell WAITING sampai worker terakhir selesai */
     sched_stop();
     thread_set_verbose(1);
 

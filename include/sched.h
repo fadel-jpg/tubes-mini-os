@@ -6,7 +6,7 @@
 typedef struct {
     uint32_t switches;     /* total context switch (semua penyebab) */
     uint32_t preemptions;  /* context switch yang dipicu timer (quantum habis) */
-    uint32_t blocks;       /* thread yang diblokir mutex/semaphore */
+    uint32_t blocks;       /* thread yang diblokir (mutex terkunci / shell menunggu worker) */
 } sched_stats_t;
 
 /* Dipanggil dari ISR timer (IRQ0) setiap 1 tick */
@@ -25,6 +25,13 @@ sched_stats_t sched_stats(void);
 /* Blokir thread saat ini (WAITING) / bangunkan thread. Pemanggil harus IF=0. */
 void     sched_block(void *obj, const char *reason);
 void     sched_wake(int tid, const char *reason);
+
+/* Penantian selesai-nya worker demo (pengganti semaphore "done"):
+ *   sched_wait_done()   : blokir thread pemanggil (shell) sampai *remaining == 0.
+ *   sched_signal_done() : dipanggil tiap worker saat selesai; *remaining--, dan jika sudah 0
+ *                         thread yang menunggu pada counter itu dibangunkan. */
+void     sched_wait_done(volatile int *remaining);
+void     sched_signal_done(volatile int *remaining);
 
 /* Demo Tahap 3 */
 void     sched_run_demo(void);

@@ -159,7 +159,7 @@ void thread_ready_all(void) {
 void thread_wake_all(void) {
     for (int i = 1; i < MAX_THREADS; i++) {
         /* Hanya bangunkan thread yang menunggu event I/O simulasi; thread yang diblokir
-         * mutex/semaphore (wait_obj != NULL) hanya boleh dibangunkan oleh unlock/post. */
+         * mutex/penantian worker (wait_obj != NULL) hanya boleh dibangunkan oleh unlock/signal. */
         if (thread_table[i].state == THREAD_WAITING && thread_table[i].wait_obj == NULL) {
             if (thread_verbose) log_state_change(i, THREAD_WAITING, THREAD_READY, "I/O or event completed");
             thread_table[i].state = THREAD_READY;
