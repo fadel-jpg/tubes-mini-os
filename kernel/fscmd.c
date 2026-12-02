@@ -242,6 +242,66 @@ static void cmd_rm(int argc, char **argv) {
     }
 }
 
+/* Shortcut Zero-Trace: buat/tulis catatan pribadi otomatis berizin 600 */
+static void cmd_note(const char *line, int argc, char **argv) {
+    if (argc < 3) {
+        print_usage("note <nama> <isi>   (catatan pribadi izin 600, \\n = baris baru)");
+        return;
+    }
+    vfs_stat_t st;
+    int created = 0;
+    if (vfs_stat(argv[1], &st) == VFS_ENOENT) {
+        int cr = vfs_create(argv[1], security_uid(), 0600);
+        if (cr < 0) {
+            print_error("note", cr);
+            return;
+        }
+        created = 1;
+    }
+    char text[SHELL_BUFFER_SIZE];
+    uint32_t n = unescape(skip_tokens(line, 2), text, sizeof(text));
+    int r = vfs_write(argv[1], security_uid(), text, n, 0);
+    if (r < 0) {
+        if (created) {
+            vfs_delete(argv[1], security_uid());
+        }
+        print_error("note", r);
+        return;
+    }
+    if (created) {
+        vga_print_colored("[NOTE] ", VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
+        vga_print("Catatan pribadi '");
+        vga_print(argv[1]);
+        vga_print("' dibuat (");
+        vga_print_int((uint32_t)r);
+        vga_print(" byte, izin 600)\n");
+    } else {
+        vga_print_colored("[NOTE] ", VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
+        vga_print("Catatan '");
+        vga_print(argv[1]);
+        vga_print("' diperbarui (");
+        vga_print_int((uint32_t)r);
+        vga_print(" byte)\n");
+    }
+}
+
+/* Hapus aman: timpa seluruh isi RAM berkas dengan 0x00 sebelum kfree() */
+static void cmd_shred(int argc, char **argv) {
+    if (argc < 2) {
+        print_usage("shred <nama>   (timpa isi RAM dengan 0x00 lalu hapus)");
+        return;
+    }
+    int r = vfs_shred(argv[1], security_uid());
+    if (r < 0) {
+        print_error("shred", r);
+        return;
+    }
+    vga_print_colored("[SHRED] ", VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
+    vga_print("Berkas '");
+    vga_print(argv[1]);
+    vga_print("' ditimpa 0x00 di RAM dan dihapus (zero-trace).\n");
+}
+
 static void cmd_stat(int argc, char **argv) {
     if (argc < 2) {
         print_usage("stat <nama>");
@@ -529,6 +589,8 @@ int fscmd_try(const char *line) {
     else if (kstrcmp(c, "append")  == 0) { cmd_write(line, argc, argv, 1); }
     else if (kstrcmp(c, "cat")     == 0) { cmd_cat(argc, argv); }
     else if (kstrcmp(c, "rm")      == 0) { cmd_rm(argc, argv); }
+    else if (kstrcmp(c, "note")    == 0) { cmd_note(line, argc, argv); }
+    else if (kstrcmp(c, "shred")   == 0) { cmd_shred(argc, argv); }
     else if (kstrcmp(c, "stat")    == 0) { cmd_stat(argc, argv); }
     else if (kstrcmp(c, "chmod")   == 0) { cmd_chmod(argc, argv); }
     else if (kstrcmp(c, "chown")   == 0) { cmd_chown(argc, argv); }

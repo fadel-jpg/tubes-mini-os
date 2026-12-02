@@ -54,6 +54,8 @@ int  vfs_read  (const char *name, uint32_t uid, void *buf, uint32_t max);       
 int  vfs_write (const char *name, uint32_t uid, const void *buf, uint32_t len,
                 int append);                                                      /* Update */
 int  vfs_delete(const char *name, uint32_t uid);                                  /* Delete */
+int  vfs_shred (const char *name, uint32_t uid);                                  /* Zero-fill RAM + Delete */
+int  vfs_wipe_all(void);                                                          /* Zero-fill & hapus semua berkas */
 
 int  vfs_stat (const char *name, vfs_stat_t *st);
 int  vfs_chmod(const char *name, uint32_t uid, uint16_t mode);

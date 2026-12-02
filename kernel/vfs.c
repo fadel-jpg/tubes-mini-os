@@ -47,7 +47,7 @@ static NO_LIBCALL void v_copy(void *dst, const void *src, size_t n) {
 }
 
 static NO_LIBCALL void v_zero(void *dst, size_t n) {
-    uint8_t *d = (uint8_t *)dst;
+    volatile uint8_t *d = (volatile uint8_t *)dst;
     for (size_t i = 0; i < n; i++) {
         d[i] = 0;
     }
@@ -211,6 +211,41 @@ int vfs_delete(const char *name, uint32_t uid) {
     }
     v_zero(f, sizeof(*f));
     return VFS_OK;
+}
+
+/* ---------------------------------------------------------------------------
+ * Zero-Trace Secure Erase: timpa isi RAM dengan 0x00 sebelum kfree()
+ * --------------------------------------------------------------------------- */
+int vfs_shred(const char *name, uint32_t uid) {
+    vfs_file_t *f = find_file(name);
+    if (f == NULL) {
+        return VFS_ENOENT;
+    }
+    if (uid != 0 && uid != f->uid) {
+        return VFS_EACCES;
+    }
+    if (f->data != NULL) {
+        v_zero(f->data, f->size);
+        kfree(f->data);
+    }
+    v_zero(f, sizeof(*f));
+    return VFS_OK;
+}
+
+/* Timpa 0x00 & hapus seluruh berkas di RAMDisk (dipanggil saat reboot/halt) */
+int vfs_wipe_all(void) {
+    int wiped = 0;
+    for (int i = 0; i < VFS_MAX_FILES; i++) {
+        if (files[i].used) {
+            if (files[i].data != NULL) {
+                v_zero(files[i].data, files[i].size);
+                kfree(files[i].data);
+            }
+            v_zero(&files[i], sizeof(files[i]));
+            wiped++;
+        }
+    }
+    return wiped;
 }
 
 /* ---------------------------------------------------------------------------

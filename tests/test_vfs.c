@@ -276,6 +276,54 @@ static void t_selftests(void) {
     ok(vfs_count() == 2, "self-test tidak meninggalkan berkas sisa");
 }
 
+/* ============ uji 7: Zero-Trace Secure Notes (note, shred, wipe_all) ============ */
+static void t_zerotrace(void) {
+    boot_state();
+    mem_stats_t m0 = mem_get_stats();
+
+    /* budi membuat catatan rahasia lewat 'note' -> otomatis izin 600 */
+    ok(run("su budi") == 1 && security_uid() == 1000, "zero-trace: pindah ke budi");
+    ok(run("note") == 1 && has("pemakaian"), "note tanpa argumen -> bantuan");
+    ok(run("note pin.txt kode_99\\nrahasia") == 1 && has("[NOTE]") && has("izin 600"), "note buat catatan pribadi izin 600");
+    ok(run("stat pin.txt") == 1 && has("budi (uid 1000)") && has("rw-------") && has("(600)"), "note menghasilkan izin 600 milik budi");
+    ok(run("cat pin.txt") == 1 && has("kode_99\nrahasia"), "budi bisa baca catatannya sendiri");
+
+    /* ani tidak boleh baca, timpa lewat note, ataupun shred catatan milik budi */
+    kb = "ani123\n";
+    ok(run("su ani") == 1 && security_uid() == 1001, "zero-trace: pindah ke ani");
+    ok(run("cat pin.txt") == 1 && has("Permission denied"), "ani ditolak baca catatan pribadi budi");
+    ok(run("note pin.txt diretas") == 1 && has("Permission denied"), "ani ditolak menimpa catatan pribadi budi");
+    ok(run("shred pin.txt") == 1 && has("Permission denied"), "ani ditolak shred catatan pribadi budi");
+
+    /* budi shred catatan sendiri -> data di RAM ditimpa 0x00 dan heap kembali normal */
+    kb = "budi123\n";
+    ok(run("su budi") == 1 && security_uid() == 1000, "zero-trace: kembali ke budi");
+    /* simpan alamat payload sebelum shred untuk memastikan byte RAM benar-benar dinolkan */
+    const uint8_t *raw = NULL;
+    uint32_t raw_len = 0;
+    for (int i = 0; i < VFS_MAX_FILES; i++) {
+        const vfs_file_t *e = vfs_entry(i);
+        if (e && !kstrcmp(e->name, "pin.txt")) { raw = e->data; raw_len = e->size; break; }
+    }
+    ok(raw != NULL && raw_len == 15 && raw[0] == 'k', "payload pin.txt valid di RAM sebelum shred");
+    ok(run("shred") == 1 && has("pemakaian"), "shred tanpa argumen -> bantuan");
+    ok(run("shred pin.txt") == 1 && has("[SHRED]") && has("0x00"), "budi berhasil shred pin.txt");
+    int all_zero = 1;
+    for (uint32_t i = 0; i < raw_len; i++) {
+        if (raw[i] != 0) all_zero = 0;
+    }
+    ok(all_zero, "isi bekas payload pin.txt di RAM benar-benar 0x00 setelah shred");
+    ok(vfs_stat("pin.txt", &(vfs_stat_t){0}) == VFS_ENOENT, "pin.txt sudah terhapus dari VFS");
+    mem_stats_t m1 = mem_get_stats();
+    ok(m1.used_bytes == m0.used_bytes && m1.free_blocks == 1, "tidak ada kebocoran heap setelah note + shred");
+
+    /* vfs_wipe_all: bersihkan seluruh berkas sebelum reboot/halt */
+    int wiped = vfs_wipe_all();
+    ok(wiped == 2 && vfs_count() == 0, "vfs_wipe_all menghapus seluruh berkas tersisa (2 berkas)");
+    mem_stats_t m2 = mem_get_stats();
+    ok(m2.used_blocks == 0 && m2.used_bytes == 0 && m2.free_blocks == 1, "heap 100% kosong & utuh setelah vfs_wipe_all");
+}
+
 void _start(void) {
     out("== Uji VFS (Tahap 7) & Proteksi (Tahap 8) ==\n");
     t_vfs_api();   out("[1] API VFS ........ selesai\n");
@@ -284,6 +332,7 @@ void _start(void) {
     t_perm();      out("[4] izin & login ... selesai\n");
     t_shell();     out("[5] perintah shell . selesai\n");
     t_selftests(); out("[6] fstest/sectest . selesai\n");
+    t_zerotrace(); out("[7] zero-trace ..... selesai\n");
     out("\n");
     char r[48]; int i = 0;
     int p = total - failed;

@@ -1,8 +1,8 @@
 <div align="center">
 
-# 🖥️ Dalfon OS — Mini-OS (x86 32-bit Bare-Metal Kernel)
+# 🖥️ Dalfon OS v1.0.0 — Zero-Trace Secure Notes OS (x86 32-bit Bare-Metal)
 
-**Proyek sistem operasi bare-metal Dalfon OS 32-bit (i686) yang dibuat dari nol menggunakan bahasa C (freestanding) dan NASM Assembly dengan standar GNU Multiboot v1 untuk memenuhi Tugas Besar Sistem Operasi.**
+**Sistem operasi bare-metal x86 32-bit (i686) yang dirancang sebagai *OS Brankas Catatan Sementara (Zero-Trace / Amnesic Notes OS)*: pengguna (`root`, `budi`, `ani`) dapat menyimpan catatan pribadi maupun bersama di RAMDisk dengan kontrol hak akses ala UNIX, dan seluruh data otomatis ditimpa nol (`0x00`) serta lenyap tanpa jejak saat sistem dimatikan atau di-reboot.**
 
 ![Language](https://img.shields.io/badge/Language-C%20%7C%20NASM%20Assembly-00599C?style=flat-square&logo=c&logoColor=white)
 ![Architecture](https://img.shields.io/badge/Architecture-x86%2032--bit%20(i686)-4A5568?style=flat-square)
@@ -102,7 +102,7 @@ make clean
 
 ## Daftar Perintah CLI Shell (`user@dalfon# `)
 
-Saat **Dalfon OS v0.4.0** menyala, Anda akan disambut oleh logo ASCII `DALFON OS` dan prompt interaktif `root@dalfon# ` (root) atau `user@dalfon$ ` (user biasa). Berikut adalah perintah yang didukung:
+Saat **Dalfon OS v1.0.0** menyala, Anda akan disambut oleh logo ASCII `DALFON OS` dan prompt interaktif `root@dalfon# ` (root) atau `user@dalfon$ ` (user biasa). Berikut adalah perintah yang didukung:
 
 | Perintah | Tahap | Deskripsi |
 | :--- | :---: | :--- |
@@ -123,8 +123,10 @@ Saat **Dalfon OS v0.4.0** menyala, Anda akan disambut oleh logo ASCII `DALFON OS
 | `touch <n>` | Tahap 7 | Membuat berkas kosong bernama `<n>` (nama ≤ 23 karakter: huruf, angka, `.`, `_`, `-`). |
 | `write <n> <teks>` | Tahap 7 | Menulis atau **menimpa** isi berkas (`\n` = baris baru). Isi lama tetap aman bila penulisan gagal. |
 | `append <n> <teks>` | Tahap 7 | **Menambah** teks di akhir berkas tanpa menghapus isi lama. |
+| `note <n> <isi>` | Tahap 7 & 8 | Membuat/menulis **catatan pribadi** yang otomatis terkunci izin `600` (`rw-------`). |
 | `cat <n>` | Tahap 7 | Menampilkan isi berkas. |
 | `rm <n>` | Tahap 7 | Menghapus berkas dan mengembalikan memorinya ke heap (`kfree`). |
+| `shred <n>` | Tahap 7 & 8 | **Hapus aman (zero-trace)**: menimpa seluruh isi berkas di RAM dengan `0x00` sebelum `kfree`. |
 | `stat <n>` | Tahap 7 | Menampilkan ukuran, pemilik, dan izin satu berkas. |
 | `chmod <ooo> <n>` | Tahap 7 & 8 | Mengubah **izin** berkas dengan 3 digit oktal, mis. `644` (4 = baca, 2 = tulis; digit pertama pemilik, ketiga pengguna lain). Hanya pemilik atau root. |
 | `chown <user> <n>` | Tahap 7 & 8 | Mengganti **pemilik** berkas. Hanya root. |
@@ -134,6 +136,6 @@ Saat **Dalfon OS v0.4.0** menyala, Anda akan disambut oleh logo ASCII `DALFON OS
 | `su [user]` | Tahap 8 | Berpindah user. Root pindah **tanpa password**; user biasa wajib password (tampil `*`). Tanpa argumen = ke `root`. |
 | `users` | Tahap 8 | Menampilkan daftar akun (`root`, `budi`, `ani`); user aktif ditandai `<- aktif`. |
 | `sectest` | Tahap 8 | Menjalankan pengujian **Tahap 8 (Proteksi)**: matriks izin root/budi/ani, aturan `chmod`/`chown`, dan login benar/salah. |
-| `reboot` | Tahap 1 | Melakukan *warm reboot* sistem melalui kontroler PS/2 (`0x64`). **Hanya root** (Tahap 8). |
-| `halt` | Tahap 1 | Menghentikan eksekusi CPU (`cli; hlt`). **Hanya root** (Tahap 8). |
+| `reboot` | Tahap 1 | Menimpa nol seluruh berkas di RAM (*auto-wipe*) lalu melakukan *warm reboot* lewat PS/2 (`0x64`). **Hanya root** (Tahap 8). |
+| `halt` | Tahap 1 | Menimpa nol seluruh berkas di RAM (*auto-wipe*) lalu menghentikan CPU (`cli; hlt`). **Hanya root** (Tahap 8). |
 

@@ -11,6 +11,7 @@
 #include "sync.h"
 #include "deadlock.h"
 #include "memory.h"
+#include "vfs.h"
 #include "fscmd.h"      /* Tahap 7 (VFS) & Tahap 8 (proteksi) */
 
 /* Freestanding string helper functions */
@@ -56,15 +57,16 @@ void shell_print_banner(void) {
     vga_print_colored(" |  _ \\  / \\  | |   |  ___/ _ \\| \\ | |  / _ \\/ ___| \n", VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
     vga_print_colored(" | | | |/ _ \\ | |   | |_ | | | |  \\| | | | | \\___ \\ \n", VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
     vga_print_colored(" | |_| / ___ \\| |___|  _|| |_| | |\\  | | |_| |___) |\n", VGA_COLOR_LIGHT_BLUE, VGA_COLOR_BLACK);
-    vga_print_colored(" |____/_/   \\_\\_____|_|   \\___/|_| \\_|  \\___/|____/   v0.4.0 (x86 32-bit)\n", VGA_COLOR_LIGHT_BLUE, VGA_COLOR_BLACK);
+    vga_print_colored(" |____/_/   \\_\\_____|_|   \\___/|_| \\_|  \\___/|____/   v1.0.0 (x86 32-bit)\n", VGA_COLOR_LIGHT_BLUE, VGA_COLOR_BLACK);
     vga_print_colored("================================================================================\n", VGA_COLOR_DARK_GREY, VGA_COLOR_BLACK);
+    vga_print_colored("Zero-Trace Secure Notes OS | Semua berkas hidup di RAM & lenyap saat reboot.\n", VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
     vga_print_colored("Welcome to Dalfon OS! Type ", VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
     vga_print_colored("'help'", VGA_COLOR_YELLOW, VGA_COLOR_BLACK);
     vga_print_colored(" to see available commands.\n\n", VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK);
 }
 
 static void cmd_help(void) {
-    vga_print_colored("Daftar Perintah (Dalfon OS v0.4.0):\n", VGA_COLOR_YELLOW, VGA_COLOR_BLACK);
+    vga_print_colored("Daftar Perintah (Dalfon OS v1.0.0 - Zero-Trace Secure Notes OS):\n", VGA_COLOR_YELLOW, VGA_COLOR_BLACK);
     vga_print("  help        - Tampilkan pesan bantuan\n");
     vga_print("  clear       - Bersihkan layar terminal\n");
     vga_print("  about       - Tampilkan informasi tentang Dalfon OS\n");
@@ -81,8 +83,10 @@ static void cmd_help(void) {
     vga_print("  touch       - Buat berkas kosong: <nama>\n");
     vga_print("  write       - Tulis/timpa isi berkas: <nama> <teks>, \\n = baris baru\n");
     vga_print("  append      - Tambah teks di akhir berkas: <nama> <teks>\n");
+    vga_print("  note        - Buat/tulis catatan pribadi otomatis izin 600: <nama> <isi>\n");
     vga_print("  cat         - Tampilkan isi berkas: <nama>\n");
     vga_print("  rm          - Hapus berkas: <nama>\n");
+    vga_print("  shred       - Hapus aman (timpa isi RAM 0x00 lalu hapus): <nama>\n");
     vga_print("  stat        - Info ukuran, pemilik, dan izin berkas: <nama>\n");
     vga_print("  chmod       - Ubah izin berkas: <ooo> <nama>, mis. 644\n");
     vga_print("  chown       - Ganti pemilik berkas: <user> <nama> (hanya root)\n");
@@ -93,28 +97,36 @@ static void cmd_help(void) {
     vga_print("  users       - Daftar akun pengguna, user aktif ditandai\n");
     vga_print("  sectest     - Uji otomatis hak akses dan login\n");
     vga_print("  uptime      - Tampilkan tick timer sejak boot (1 tick = 1 ms, PIT 1000 Hz)\n");
-    vga_print("  reboot      - Mulai ulang sistem lewat kontroler PS/2 (hanya root)\n");
-    vga_print("  halt        - Hentikan CPU (hanya root)\n");
+    vga_print("  reboot      - Wipe RAM & mulai ulang sistem lewat PS/2 (hanya root)\n");
+    vga_print("  halt        - Wipe RAM & hentikan CPU (hanya root)\n");
     vga_print_colored("  [Navigasi]  - PgUp/PgDn atau Panah Atas/Bawah untuk scroll layar\n", VGA_COLOR_DARK_GREY, VGA_COLOR_BLACK);
 }
 
 static void cmd_about(void) {
-    vga_print_colored("Dalfon OS Kernel v0.4.0\n", VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
-    vga_print("  OS Name      : Dalfon OS (Mini-OS Project)\n");
+    vga_print_colored("Dalfon OS Kernel v1.0.0 - Zero-Trace Secure Notes OS\n", VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK);
+    vga_print("  Tujuan       : OS Brankas Catatan Sementara (Zero-Trace RAMDisk + Multi-User)\n");
     vga_print("  Architecture : x86 32-bit (i686) Protected Mode\n");
     vga_print("  Boot Standard: GNU Multiboot v1 (0x1BADB002)\n");
-    vga_print("  Display      : VGA Text Mode 80x25 @ 0xB8000\n");
+    vga_print("  Display      : VGA Text Mode 80x25 @ 0xB8000 (Scrollback 200 baris)\n");
     vga_print("  Input Driver : PS/2 Keyboard Polling (Port 0x60/0x64)\n");
     vga_print("  Thread Mgmt  : TCB Table + ASM Context Switch (New/Ready/Running/Waiting/Terminated)\n");
     vga_print("  Scheduler    : Preemptive Round Robin, PIT IRQ0 1000 Hz, quantum 50 ms\n");
     vga_print("  Sinkronisasi : Mutex & Semaphore blocking (antrean FIFO, status WAITING)\n");
     vga_print("  Deadlock     : Deteksi siklus (wait-for graph) + pencegahan lock ordering\n");
     vga_print("  Memori       : Heap 256 KB first-fit (split & coalesce), aman saat OOM\n");
-    vga_print("  Berkas       : VFS RAMDisk 32 berkas, isi di heap kmalloc, CRUD teks\n");
+    vga_print("  Berkas       : VFS RAMDisk 32 berkas, CRUD, note (600), shred & auto-wipe RAM\n");
     vga_print("  Proteksi     : Akun user (root/budi/ani), izin berkas oktal, perintah root-only\n");
 }
 
+static void wipe_before_poweroff(void) {
+    int wiped = vfs_wipe_all();
+    vga_print_colored("[WIPE] ", VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLACK);
+    vga_print_int((uint32_t)wiped);
+    vga_print(" berkas di RAM telah ditimpa 0x00 (zero-trace).\n");
+}
+
 static void cmd_reboot(void) {
+    wipe_before_poweroff();
     vga_print_colored("Rebooting system...\n", VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
     uint8_t good = 0x02;
     while (good & 0x02) {
@@ -125,6 +137,7 @@ static void cmd_reboot(void) {
 }
 
 static void cmd_halt(void) {
+    wipe_before_poweroff();
     vga_print_colored("System halted. You can close QEMU now.\n", VGA_COLOR_LIGHT_RED, VGA_COLOR_BLACK);
     __asm__ volatile ("cli; hlt");
 }
