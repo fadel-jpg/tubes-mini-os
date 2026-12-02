@@ -5,3 +5,6 @@ bin/
 *.bin
 *.iso
 
+# Keep only portable VS Code IntelliSense includePath config
+.vscode/*
+!.vscode/c_cpp_properties.json

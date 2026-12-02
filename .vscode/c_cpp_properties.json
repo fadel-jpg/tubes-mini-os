@@ -1,0 +1,13 @@
+{
+  "configurations": [
+    {
+      "name": "Dalfon-OS",
+      "includePath": [
+        "${workspaceFolder}/include",
+        "${workspaceFolder}/**"
+      ],
+      "cStandard": "c11"
+    }
+  ],
+  "version": 4
+}
